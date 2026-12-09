@@ -1,6 +1,6 @@
 # Pagnes de Lomé — Gestion de boutique
 
-Application de gestion pour les boutiques de pagnes, proposée en service par abonnement à plusieurs entreprises. Chaque boutique a son stock par coloris, sa caisse, ses tickets, ses clients et son tableau de bord. S'y ajoutent les promotions, la fidélité et le stock confié par des propriétaires.
+Application de gestion pour les boutiques de pagnes, proposée en service par abonnement à plusieurs entreprises. Chaque boutique a son stock par coloris, sa caisse, ses tickets, ses clients et son tableau de bord. S'y ajoutent les promotions, la fidélité, le stock confié par des propriétaires, le crédit et les réservations clients, les retours d'articles, et les fournisseurs avec leurs bons de commande.
 
 Interface en français et en anglais, montants en FCFA (entiers), stock au yard, au pagne ou au mètre selon la boutique.
 
@@ -86,7 +86,7 @@ cd pagnes-api
 php artisan test
 ```
 
-Les 150 tests s’exécutent sur MySQL ou MariaDB, base `pagnes_test` (voir `phpunit.xml`), à créer une fois :
+Les 165 tests s’exécutent sur MySQL ou MariaDB, base `pagnes_test` (voir `phpunit.xml`), à créer une fois :
 
 ```sql
 CREATE DATABASE pagnes_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -146,6 +146,44 @@ Elles vivent dans `pagnes-api/app/Services/` : c'est le serveur qui fait foi. Le
 - **Historique des prix** : chaque création de produit et chaque changement de prix (fiche produit, ou prix d'achat saisi lors d'une entrée de stock) est gardé avec sa date et son auteur. L'administrateur le consulte dans la fiche produit.
 - **Stock jamais négatif** : contrôlé par l'application et garanti par une contrainte en base (`CHECK (stock >= 0)`, MySQL 8.0.16+ ou MariaDB 10.2+).
 
+### Compte client : crédit, acomptes, réservations, avoirs
+
+Chaque client a un **solde** : positif, c'est un avoir (la boutique lui doit) ; négatif, c'est une dette. Toute variation est tracée dans son historique : crédit accordé, règlement, avoir utilisé ou rendu, annulation, ajustement.
+
+- **Vente à crédit** :
+  - Le client paie une partie et emporte les pagnes ; le reste devient une dette.
+  - Un vendeur ne peut pas dépasser le **plafond de crédit** du client, fixé par l'administrateur (0 par défaut, donc pas de crédit). L'administrateur, lui, n'est pas plafonné.
+- **Réservation** :
+  - Le client verse un acompte. Les pagnes sont sortis du stock vendable et remis seulement une fois tout payé (bouton « Remettre les pagnes »).
+  - Pas de plafond, puisque les pagnes restent en boutique.
+- **Avoir** : il paie tout ou partie d'un achat.
+- **Règlements** :
+  - Encaissés par un vendeur ou un administrateur depuis la fiche du client.
+  - Ils soldent les ventes les plus anciennes d'abord, ou une vente choisie ; jamais plus que ce qui est dû.
+- **Annuler** une vente efface sa dette et rend l'avoir utilisé. Pour une réservation abandonnée, l'acompte reste au client en avoir.
+- **Ajustement manuel** (administrateur, avec motif) : reprise d'une ancienne dette tenue sur cahier, avoir rendu en espèces…
+- **Hors ligne**, pas de crédit, d'avoir ni de réservation.
+
+### Retours partiels
+
+L'administrateur enregistre le retour d'une partie des articles d'un ticket.
+- **Montant rendu** : la part du net encaissé, au prorata (remises comprises). On ne peut jamais rendre plus que vendu.
+- **Imputation** : ce montant réduit d'abord ce qui reste dû sur la vente. Le reste est **remboursé** (espèces, Flooz, T-Money, carte) ou crédité en **avoir** au client, au choix.
+- **Stock et points** : les articles reviennent en stock (mouvement « retour ») et les points gagnés dessus sont retirés.
+- **Annulation** : une vente qui a déjà eu un retour ne s'annule plus en bloc ; on enregistre un retour pour les articles restants.
+- **Rapports** : chiffre d'affaires et marge nets des retours.
+
+### Fournisseurs et bons de commande
+
+L'administrateur tient la fiche de ses fournisseurs, puis passe des bons de commande.
+- **Cycle d'un bon** : brouillon (modifiable), puis envoyé, puis **réceptionné** en une ou plusieurs fois.
+- **Réception** : chaque réception est une entrée de stock rattachée au fournisseur et au bon (mouvement « réception »). Elle met à jour le prix d'achat, donc l'historique des prix. On ne reçoit jamais plus que commandé ; un surplus se saisit en entrée de stock.
+- **Fin d'un bon** :
+  - un bon reçu en partie se **clôture** si le reste ne viendra pas ;
+  - un bon sans réception s'**annule**.
+- **Impression** : un bon s'imprime (A4) pour le fournisseur.
+- **Suppression d'un fournisseur** : impossible s'il a un historique ; on le désactive.
+
 ### Rapports et exports
 
 La page **Rapports** (administrateur) couvre une période au choix : 7 derniers jours, ce mois, le mois dernier, ou des dates personnalisées.
@@ -190,7 +228,10 @@ Quand le serveur ne répond plus, la caisse continue de vendre.
 | Voir les ventes et le tableau de bord | les siennes | toutes | toutes | — |
 | Voir prix d'achat, marge, coûts | non | oui | oui | — |
 | Produits, entrées de stock, inventaire, promotions, propriétaires | non | oui | oui | — |
-| Annuler une vente, supprimer un client, ajuster des points | non | oui | oui | — |
+| Encaisser un règlement, remettre une réservation payée | oui | oui | oui | — |
+| Vendre à crédit | sous le plafond du client | sans plafond | sans plafond | — |
+| Annuler une vente, retour d'articles, supprimer un client, ajuster des points ou un compte, plafond de crédit | non | oui | oui | — |
+| Fournisseurs et bons de commande | non | oui | oui | — |
 | Créer, modifier, fermer ou rouvrir une boutique ; ouvrir une autre boutique de l'entreprise | non | non | oui | — |
 | Paramètres de la boutique | non | oui | oui | — |
 | Comptes de la boutique | non | vendeurs et admins de boutique | tous, y compris nommer un gérant | — |
@@ -225,13 +266,14 @@ Les messages de l'API suivent la langue de l'en-tête `X-Langue` (`fr` par défa
 | Session | `POST /api/login`, `POST /api/logout`, `GET /api/me` |
 | Produits | `GET /api/produits` (chaque produit porte `image_url`) ; admin : `POST`, `PUT /{id}`, `DELETE /{id}`, `POST /{id}/image` (multipart, champ `image`), `DELETE /{id}/image`, `GET /{id}/prix` (historique des prix) |
 | Stock | `GET /api/mouvements` (`?type=`, `?variante_id=`) ; admin : `POST /api/variantes/{id}/entree`, `POST /api/variantes/{id}/ajuster`, `GET /api/fournisseurs` |
-| Clients | `GET /api/clients` (paginé, `?q=` : nom, téléphone, y compris sans les espaces, adresse), `GET /api/clients/{id}` (fiche et statistiques), `POST /api/clients`, `PUT /api/clients/{id}`, `GET /api/clients/{id}/points` ; admin : `DELETE /{id}`, `POST /{id}/points` (ajustement avec motif). La liste inclut `achats`, `depense` et `derniere_vente` (ventes validées) |
-| Ventes | `GET /api/ventes` (`?q=`, `?statut=`, `?du=`, `?au=`), `GET /api/ventes/{id}`, `POST /api/ventes` (`uuid` facultatif : un renvoi répond `200` avec la vente déjà reçue ; `hors_ligne: { vendue_le, total }` pour une vente faite sans réseau) ; admin : `POST /api/ventes/{id}/annuler` |
+| Clients | `GET /api/clients` (paginé, `?q=` : nom, téléphone, y compris sans les espaces, adresse), `GET /api/clients/{id}` (fiche et statistiques), `POST /api/clients`, `PUT /api/clients/{id}`, `GET /api/clients/{id}/points`, `GET /api/clients/{id}/compte` (solde, plafond, ventes à payer, historique), `POST /api/clients/{id}/reglements` (`montant`, `mode`, `reference`, `vente_id` facultatif) ; `?dette=1` liste ceux qui doivent ; admin : `DELETE /{id}`, `POST /{id}/points` (ajustement avec motif), `PUT /{id}/plafond`, `POST /{id}/compte` (ajustement du solde avec motif). La liste inclut `achats`, `depense` et `derniere_vente` (ventes validées) |
+| Ventes | `GET /api/ventes` (`?q=`, `?statut=`, `?du=`, `?au=`), `GET /api/ventes/{id}`, `POST /api/ventes` (`uuid` facultatif : un renvoi répond `200` avec la vente déjà reçue ; `hors_ligne: { vendue_le, total }` pour une vente faite sans réseau ; `reglement: { paye, avoir, reservation }` pour un paiement partiel), `POST /api/ventes/{id}/remettre` (réservation payée) ; admin : `POST /api/ventes/{id}/annuler`, `POST /api/ventes/{id}/retours` (`lignes`, `dedommagement` : remboursement ou avoir, `mode`, `motif`) |
+| Fournisseurs | admin : `GET`, `POST /api/fournisseurs-fiches`, `PUT`, `DELETE /{id}` ; bons : `GET /api/bons-commande` (`?statut=` dont `en_cours`), `POST`, `GET /{id}`, `PUT /{id}` (brouillon), `POST /{id}/envoyer`, `POST /{id}/receptions` (`lignes` : `ligne_id`, `quantite`), `POST /{id}/fermer` (annule ou clôture) |
 | Promotions | `GET /api/promotions` (en cours pour un vendeur, toutes pour l'admin) ; admin : `POST`, `PUT /{id}`, `DELETE /{id}` |
 | Propriétaires | `GET /api/proprietaires` ; admin : `POST`, `PUT /{id}`, `DELETE /{id}`, `GET /api/rapports/proprietaires` (`?du=`, `?au=`) |
 | Tableau de bord | `GET /api/tableau-de-bord` : CA et ventes du jour, courbe sur 30 jours, pagnes les plus vendus, dernières ventes ; admin : marge et répartition par vendeur |
 | Notifications | `GET /api/notifications` : ruptures, stock bas et, pour l'admin, licence qui expire |
-| Rapports | admin : `GET /api/rapports/ventes`, `GET /api/rapports/proprietaires` ; exports CSV `GET /api/exports/ventes.csv`, `lignes.csv`, `mouvements.csv`, `proprietaires.csv` (période `?du=&au=`, par défaut le mois en cours) et `stock.csv` (état du jour) |
+| Rapports | admin : `GET /api/rapports/ventes`, `GET /api/rapports/proprietaires` ; exports CSV `GET /api/exports/ventes.csv`, `lignes.csv`, `retours.csv`, `mouvements.csv`, `proprietaires.csv` (période `?du=&au=`, par défaut le mois en cours) et `stock.csv` (état du jour) |
 | Paramètres | `GET /api/parametres` ; admin : `PUT /api/parametres` (nom, adresse et téléphone sont aussi ceux de la boutique dans l'espace entreprise) |
 | Utilisateurs | admin : `GET`, `POST /api/users`, `PUT /api/users/{id}` |
 
@@ -277,7 +319,8 @@ Les justificatifs de paiement (PDF, JPEG, PNG, 10 Mo au plus) sont rangés hors 
 ```
 pagnes-boutique/                frontend
   src/pages/                    Connexion, Tableau de bord, Caisse, Stock, Ventes, Clients, Promotions,
-                                Propriétaires, Rapports, Paramètres, Espace entreprise, Console super admin
+                                Propriétaires, Fournisseurs, Rapports, Paramètres, Espace entreprise,
+                                Console super admin
   src/api.ts                    client HTTP : jeton Bearer, langue, erreurs, chargement paginé
   src/lib/mappers.ts            conversion API (snake_case, ids numériques) <-> types du frontend
   src/lib/calc.ts               calculs de la caisse (remises, promotions, points), miroir du serveur
@@ -300,6 +343,7 @@ pagnes-api/                     API Laravel
 
 ## Feuille de route
 
-À faire, par ordre de priorité :
+La phase 2 (crédit et réservations, retours, fournisseurs) est faite. Pistes suivantes, selon l'usage en boutique :
 
-1. **Phase 2 métier** : crédit et acomptes clients, fournisseurs et bons de commande, retours partiels.
+1. **Dettes envers les fournisseurs** : suivi de ce que la boutique doit à chaque fournisseur après réception, et de ses paiements.
+2. **Relances clients** : rappel (SMS ou WhatsApp) des dettes et des réservations à retirer.

@@ -58,7 +58,7 @@ src/
   data/catalogue.ts   suggestions de coloris et de types du formulaire produit
   components/         UI commune, graphiques SVG, ticket
   pages/              Connexion, Tableau de bord, Caisse, Stock, Ventes, Clients, Promotions, Propriétaires, Rapports,
-                      Paramètres, Espace entreprise (TenantPortal), Console super admin (SuperAdminDashboard)
+                      Fournisseurs (bons de commande), Paramètres, Espace entreprise (TenantPortal), Console super admin (SuperAdminDashboard)
 public/               manifest PWA, service worker, icône
 ```
 

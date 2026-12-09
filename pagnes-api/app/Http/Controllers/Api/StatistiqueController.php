@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Fournisseur;
 use App\Models\LigneVente;
 use App\Models\Mouvement;
 use App\Models\Vente;
@@ -87,7 +88,10 @@ class StatistiqueController extends Controller
     /** Fournisseurs déjà saisis dans les entrées de stock (suggestions du formulaire d'entrée). */
     public function fournisseurs(Request $request)
     {
-        return Mouvement::query()->forCurrentContext($request->user())->whereNotNull('fournisseur')
+        $fiches = Fournisseur::query()->forCurrentContext($request->user())->where('actif', true)->pluck('nom');
+        $saisis = Mouvement::query()->forCurrentContext($request->user())->whereNotNull('fournisseur')
             ->distinct()->orderBy('fournisseur')->limit(200)->pluck('fournisseur');
+
+        return $fiches->merge($saisis)->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
     }
 }

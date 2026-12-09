@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ClientController;
+use App\Http\Controllers\Api\FournisseurController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ParametreController;
 use App\Http\Controllers\Api\ProduitController;
@@ -91,7 +92,19 @@ Route::middleware(['auth:sanctum', 'actif', 'choisir_boutique'])->group(function
             Route::delete('produits/{produit}/image', [ProduitController::class, 'supprimerImage']);
             Route::get('produits/{produit}/prix', [ProduitController::class, 'prix']);
 
-            Route::get('fournisseurs', [StatistiqueController::class, 'fournisseurs']);
+            Route::get('fournisseurs', [StatistiqueController::class, 'fournisseurs']); // noms déjà saisis (suggestions)
+            // Fournisseurs (fiches) et bons de commande.
+            Route::get('fournisseurs-fiches', [FournisseurController::class, 'index']);
+            Route::post('fournisseurs-fiches', [FournisseurController::class, 'store']);
+            Route::put('fournisseurs-fiches/{fournisseur}', [FournisseurController::class, 'update']);
+            Route::delete('fournisseurs-fiches/{fournisseur}', [FournisseurController::class, 'destroy']);
+            Route::get('bons-commande', [FournisseurController::class, 'bons']);
+            Route::post('bons-commande', [FournisseurController::class, 'storeBon']);
+            Route::get('bons-commande/{bon}', [FournisseurController::class, 'bon']);
+            Route::put('bons-commande/{bon}', [FournisseurController::class, 'updateBon']);
+            Route::post('bons-commande/{bon}/envoyer', [FournisseurController::class, 'envoyer']);
+            Route::post('bons-commande/{bon}/receptions', [FournisseurController::class, 'recevoir']);
+            Route::post('bons-commande/{bon}/fermer', [FournisseurController::class, 'fermer']);
             Route::post('variantes/{variante}/entree', [VarianteController::class, 'entree']);
             Route::post('variantes/{variante}/ajuster', [VarianteController::class, 'ajuster']);
 

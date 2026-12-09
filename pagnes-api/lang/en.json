@@ -200,5 +200,16 @@
     "« :produit — :coloris » : au plus :n à rendre.": "“:produit — :coloris”: at most :n can be returned.",
     "Un avoir se crédite sur le compte d’un client : cette vente n’en a pas.": "A credit note goes to a customer account: this sale has no customer.",
     "Choisissez le moyen de remboursement.": "Choose the refund method.",
-    "Cette vente a déjà eu un retour : enregistrez un retour pour les articles restants.": "This sale already has a return: record a return for the remaining items."
+    "Cette vente a déjà eu un retour : enregistrez un retour pour les articles restants.": "This sale already has a return: record a return for the remaining items.",
+    "Seul un bon en brouillon se modifie.": "Only a draft order can be edited.",
+    "Fournisseur inconnu dans cette boutique.": "Unknown supplier in this shop.",
+    "Ajoutez au moins un article.": "Add at least one item.",
+    "Ce bon a déjà été envoyé.": "This order has already been sent.",
+    "Indiquez au moins une quantité reçue.": "Enter at least one received quantity.",
+    "Ce bon est clos : plus de réception possible.": "This order is closed: no more receipts.",
+    "Ligne introuvable sur ce bon.": "Line not found on this order.",
+    "Plus que commandé : au plus :n à recevoir sur cette ligne. Le surplus se saisit en entrée de stock.": "More than ordered: at most :n can be received on this line. Record any surplus as a stock entry.",
+    "Ce bon est déjà clos.": "This order is already closed.",
+    "Ce fournisseur a un historique (bons, réceptions) : désactivez-le plutôt.": "This supplier has a history (orders, receipts): deactivate it instead.",
+    "Le nom du fournisseur est obligatoire.": "The supplier name is required."
 }

@@ -11,7 +11,7 @@ class Mouvement extends Model
     use TenantScoped;
 
     // `quantite` est exprimée dans l'unité de stock de la boutique (parametres.unite_stock).
-    protected $fillable = ['tenant_id', 'boutique_id', 'variante_id', 'type', 'quantite', 'user_id', 'motif', 'fournisseur', 'prix_achat_pagne', 'vente_id'];
+    protected $fillable = ['tenant_id', 'boutique_id', 'variante_id', 'type', 'quantite', 'user_id', 'motif', 'fournisseur', 'fournisseur_id', 'bon_commande_id', 'prix_achat_pagne', 'vente_id'];
 
     protected function casts(): array
     {

@@ -13,13 +13,14 @@ use Illuminate\Support\Facades\DB;
 
 class StockService
 {
-    public function entree(Variante $variante, User $utilisateur, string $unite, float $quantite, ?string $fournisseur, ?int $prixAchatPagne, ?string $motif): Variante
+    /** @param  array{type?: string, fournisseur_id?: int, bon_commande_id?: int}  $lien  réception d'un bon de commande : type `reception`, fournisseur et bon */
+    public function entree(Variante $variante, User $utilisateur, string $unite, float $quantite, ?string $fournisseur, ?int $prixAchatPagne, ?string $motif, array $lien = []): Variante
     {
         if ($quantite <= 0) {
             throw new RegleMetierException('Indiquez une quantité valide.');
         }
 
-        return DB::transaction(function () use ($variante, $utilisateur, $unite, $quantite, $fournisseur, $prixAchatPagne, $motif) {
+        return DB::transaction(function () use ($variante, $utilisateur, $unite, $quantite, $fournisseur, $prixAchatPagne, $motif, $lien) {
             $variante = Variante::query()->forCurrentContext($utilisateur)->whereKey($variante->id)->lockForUpdate()->firstOrFail();
             $produit = $variante->produit;
             $quantiteStock = $produit->quantitePour($unite, $quantite, Parametre::actuel($utilisateur)->unite_stock);
@@ -31,7 +32,8 @@ class StockService
             Mouvement::create([
                 'tenant_id' => $variante->tenant_id,
                 'boutique_id' => $variante->boutique_id,
-                'variante_id' => $variante->id, 'type' => 'entree', 'quantite' => $quantiteStock, 'user_id' => $utilisateur->id,
+                'variante_id' => $variante->id, 'type' => $lien['type'] ?? 'entree', 'quantite' => $quantiteStock, 'user_id' => $utilisateur->id,
+                'fournisseur_id' => $lien['fournisseur_id'] ?? null, 'bon_commande_id' => $lien['bon_commande_id'] ?? null,
                 'motif' => trim($motif ?? '') ?: 'Réapprovisionnement',
                 'fournisseur' => $fournisseur ? trim($fournisseur) : null,
                 'prix_achat_pagne' => $prixAchatPagne > 0 ? $prixAchatPagne : null,
