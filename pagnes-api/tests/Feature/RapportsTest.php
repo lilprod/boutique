@@ -77,7 +77,7 @@ class RapportsTest extends TestCase
         $r->assertJsonPath('totaux.ventes', 2)->assertJsonPath('totaux.ca', 29000)->assertJsonPath('totaux.marge', 11000)
             ->assertJsonPath('totaux.panier_moyen', 14500)->assertJsonPath('totaux.remises', 1000)->assertJsonPath('totaux.annulees', 1);
         $this->assertSame([['date' => now()->toDateString(), 'ventes' => 2, 'ca' => 29000, 'marge' => 11000]], $r->json('par_jour'));
-        $this->assertEqualsCanonicalizing(['especes' => 20000, 'flooz' => 9000], collect($r->json('par_paiement'))->pluck('ca', 'mode')->all());
+        $this->assertEqualsCanonicalizing(['especes' => 20000, 'flooz' => 9000], collect($r->json('par_paiement'))->pluck('montant', 'mode')->all());
         $this->assertSame(['Yawovi' => 20000, 'Kafui' => 9000], collect($r->json('par_vendeur'))->pluck('ca', 'nom')->all());
         // Quantité dans l'unité de stock de la boutique (yard) : 3 pagnes de 6 yards.
         $this->assertSame('yard', $r->json('unite_stock'));

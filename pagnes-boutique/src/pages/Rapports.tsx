@@ -11,9 +11,9 @@ import type { UniteVente } from '../types';
 
 interface Rapport {
   du: string; au: string; unite_stock: UniteVente;
-  totaux: { ventes: number; ca: number; marge: number; panier_moyen: number; remises: number; remise_points: number; annulees: number; hors_ligne: number; anomalies: number };
+  totaux: { ventes: number; ca: number; marge: number; panier_moyen: number; remises: number; remise_points: number; annulees: number; hors_ligne: number; anomalies: number; credits: number; reglements: number; encours: number };
   par_jour: { date: string; ventes: number; ca: number; marge: number }[];
-  par_paiement: { mode: string; ventes: number; ca: number }[];
+  par_paiement: { mode: string; ventes: number; reglements: number; montant: number }[];
   par_vendeur: { vendeur_id: number; nom: string; ventes: number; ca: number; marge: number }[];
   par_produit: { produit_id: number; libelle: string; ventes: number; quantite: number; ca: number; marge: number }[];
 }
@@ -93,6 +93,9 @@ export default function Rapports() {
         <div><span className="kpi-l">{t('rap.remises')}</span><span className="kpi-v">{d ? <CountUp value={d.totaux.remises} format={fcfa} /> : <Skeleton w={120} h={26} />}</span>
           {d && d.totaux.remise_points > 0 && <span className="muted-s">{t('rap.dontPoints', { m: fcfa(d.totaux.remise_points) })}</span>}</div>
       </section>
+      {d && (d.totaux.credits > 0 || d.totaux.reglements > 0 || d.totaux.encours > 0) && (
+        <p className="hint rap-hint">{t('rap.credit', { c: fcfa(d.totaux.credits), r: fcfa(d.totaux.reglements), e: fcfa(d.totaux.encours) })}</p>
+      )}
       {d && d.totaux.anomalies > 0 && <p className="hint rap-hint">{t('rap.horsLigne', { n: String(d.totaux.hors_ligne), a: String(d.totaux.anomalies) })}</p>}
 
       {d && d.totaux.ventes === 0 ? <div className="panel"><Empty title={t('rap.aucuneVente')} /></div> : d && (
@@ -105,8 +108,8 @@ export default function Rapports() {
                 : <p className="muted-p">{t('rap.unSeulJour', { m: fcfa(d.par_jour[0]?.ca ?? 0) })}</p>}
             </section>
             <section className="panel">
-              <div className="panel-head"><h2>{t('rap.parPaiement')}</h2></div>
-              <BarList items={d.par_paiement.map(p => ({ label: t('pay.' + p.mode), value: p.ca, sub: t('rap.nVentes', { n: String(p.ventes) }) }))} format={fcfa} />
+              <div className="panel-head"><h2>{t('rap.parPaiement')}</h2><span className="muted-s">{t('rap.argentRecu')}</span></div>
+              <BarList items={d.par_paiement.map(p => ({ label: t('pay.' + p.mode), value: p.montant, sub: [p.ventes ? t('rap.nVentes', { n: String(p.ventes) }) : '', p.reglements ? t('rap.nReglements', { n: String(p.reglements) }) : ''].filter(Boolean).join(' · ') }))} format={fcfa} />
             </section>
           </div>
 

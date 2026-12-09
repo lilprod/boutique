@@ -72,6 +72,9 @@ Route::middleware(['auth:sanctum', 'actif', 'choisir_boutique'])->group(function
         Route::put('clients/{client}', [ClientController::class, 'update']);
         Route::get('clients/{client}', [ClientController::class, 'show']);
         Route::get('clients/{client}/points', [ClientController::class, 'points']);
+        Route::get('clients/{client}/compte', [ClientController::class, 'compte']);
+        Route::post('clients/{client}/reglements', [ClientController::class, 'regler']);
+        Route::post('ventes/{vente}/remettre', [VenteController::class, 'remettre']);
 
         Route::get('tableau-de-bord', [StatistiqueController::class, 'tableauDeBord']);
 
@@ -94,6 +97,8 @@ Route::middleware(['auth:sanctum', 'actif', 'choisir_boutique'])->group(function
 
             Route::delete('clients/{client}', [ClientController::class, 'destroy']);
             Route::post('clients/{client}/points', [ClientController::class, 'ajusterPoints']);
+            Route::put('clients/{client}/plafond', [ClientController::class, 'plafond']);
+            Route::post('clients/{client}/compte', [ClientController::class, 'ajusterCompte']);
             Route::post('ventes/{vente}/annuler', [VenteController::class, 'annuler']);
 
             Route::put('parametres', [ParametreController::class, 'update']);

@@ -25,7 +25,11 @@ export interface Variante { id: string; produitId: string; coloris: string; sku:
 
 /** `achats`, `depense` et `derniereVente` sont calculés par l'API (ventes validées seulement). */
 /** `points` : solde de fidélité (peut être négatif après l'annulation d'une vente dont les points étaient déjà dépensés). */
-export interface Client { id: string; nom: string; telephone: string; adresse: string; creeLe: string; achats?: number; depense?: number; derniereVente?: string; points: number }
+export interface Client {
+  id: string; nom: string; telephone: string; adresse: string; creeLe: string; achats?: number; depense?: number; derniereVente?: string; points: number;
+  /** Compte : positif = avoir (la boutique doit au client), négatif = dette. `plafondCredit` : dette maximale qu'un vendeur peut accorder. */
+  solde: number; plafondCredit: number;
+}
 export type TypeMouvementPoints = 'gain' | 'utilisation' | 'annulation' | 'ajustement' | 'expiration';
 export interface MouvementPoints { id: string; date: string; type: TypeMouvementPoints; points: number; motif?: string; userNom?: string; venteNumero?: number }
 
@@ -52,6 +56,8 @@ export interface Vente {
    * sert de référence provisoire. À la réception, le serveur note ce qui a changé entre-temps (`anomalies`).
    */
   horsLigne?: boolean; uuid?: string; totalEncaisse?: number; anomalies?: Anomalie[];
+  /** Règlement : payé à la caisse, avoir du client utilisé, crédit accordé et ce qui en reste dû ; réservation et date de remise des pagnes. */
+  montantPaye: number; avoirUtilise: number; creditAccorde: number; resteDu: number; reservation: boolean; retireeLe?: string;
 }
 /** Écart constaté par le serveur à la réception d'une vente hors ligne. */
 export interface Anomalie { type: 'stock' | 'ecart' | 'remise' | 'unite' | 'minimum'; produit?: string; coloris?: string; manque?: number; unite?: 'pagne' | 'yard' | 'metre'; encaisse?: number; calcule?: number; pct?: number; max?: number }

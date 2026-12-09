@@ -51,6 +51,11 @@ export default function Caisse() {
   const [mode, setMode] = useState<ModePaiement>('especes');
   const [reference, setReference] = useState('');
   const [recu, setRecu] = useState(0);
+  // Règlement : avoir du client, paiement partiel (le reste en crédit), réservation (pagnes mis de côté).
+  const [utiliserAvoir, setUtiliserAvoir] = useState(false);
+  const [partiel, setPartiel] = useState(false);
+  const [payeMaintenant, setPayeMaintenant] = useState(0);
+  const [reservation, setReservation] = useState(false);
   const [done, setDone] = useState<Vente | null>(null);
   const [busy, setBusy] = useState(false);
   // Identifiant de la vente en cours : renvoyé tel quel si l'envoi est rejoué, il ne change qu'une fois la vente enregistrée.
@@ -97,19 +102,32 @@ export default function Caisse() {
   if (refus) problems.push(t(refus.cle, refus.vars));
 
   if ((mode === 'flooz' || mode === 'tmoney') && cart.length > 0 && !reference.trim()) problems.push(t('err.reference'));
-  if (mode === 'especes' && recu > 0 && recu < aPayer) problems.push(t('err.recuInsuffisant'));
+  // Règlement (en ligne, client choisi) : avoir d'abord, puis ce qui est payé maintenant, le reste en crédit.
+  const compteActif = !!client && !horsLigne;
+  const avoirDispo = compteActif ? Math.max(0, client!.solde) : 0;
+  const avoir = compteActif && utiliserAvoir ? Math.min(avoirDispo, aPayer) : 0;
+  const resteApresAvoir = aPayer - avoir;
+  const paye = compteActif && (partiel || reservation) ? Math.min(Math.max(0, payeMaintenant), resteApresAvoir) : resteApresAvoir;
+  const credit = resteApresAvoir - paye;
+  const resa = compteActif && reservation;
+  if (credit > 0 && !resa && !admin) {
+    const detteApres = Math.max(0, -(client!.solde - avoir - credit));
+    if (detteApres > client!.plafondCredit) problems.push(t('err.plafondCredit', { max: fcfa(client!.plafondCredit), dette: fcfa(Math.max(0, -client!.solde)) }));
+  }
+  if (mode === 'especes' && recu > 0 && recu < paye) problems.push(t('err.recuInsuffisant'));
   const cartOk = cart.length > 0 && cart.every(c => c.quantite > 0);
-  const rendu = mode === 'especes' && recu >= aPayer && aPayer > 0 ? recu - aPayer : 0;
+  const rendu = mode === 'especes' && recu >= paye && paye > 0 ? recu - paye : 0;
 
   const submit = async () => {
     if (busy) return; // une seule vente à la fois : un double clic ne doit jamais créer deux ventes
     setBusy(true);
-    const r = await validerVente({ uuid: venteUuid, cart, clientId: client?.id, client: client ?? undefined, remise, mode, reference, recu, pointsUtilises: pts });
+    const reglement = compteActif && (avoir > 0 || partiel || reservation) ? { avoir, paye: partiel || reservation ? paye : undefined, reservation: resa } : undefined;
+    const r = await validerVente({ uuid: venteUuid, cart, clientId: client?.id, client: client ?? undefined, remise, mode, reference, recu, pointsUtilises: pts, reglement });
     setBusy(false);
     if (!r.ok) return toast(r.error!, 'err');
     setDone(r.data!);
     setVenteUuid(nouvelUuid());
-    setCart([]); setRemise(ZERO); setClient(null); setClientQ(''); setReference(''); setRecu(0); setMode('especes'); setPoints(0);
+    setCart([]); setRemise(ZERO); setClient(null); setClientQ(''); setUtiliserAvoir(false); setPartiel(false); setPayeMaintenant(0); setReservation(false); setReference(''); setRecu(0); setMode('especes'); setPoints(0);
   };
 
   // Le client choisi reste dans la liste même si la recherche en cours ne le retrouve plus.
@@ -244,6 +262,24 @@ export default function Caisse() {
               </div>
             )}
             {params.fideliteActive && horsLigne && client && <div className="hint">{t('fid.horsLigne')}</div>}
+            {compteActif && (
+              <div className="compte-box">
+                {client!.solde !== 0 && (
+                  <div className={cls('compte-solde', client!.solde < 0 ? 'red' : 'green')}>
+                    {client!.solde < 0 ? t('cpt.doit', { m: fcfa(-client!.solde) }) : t('cpt.avoirDe', { m: fcfa(client!.solde) })}
+                  </div>
+                )}
+                {avoirDispo > 0 && (
+                  <label className="check"><input type="checkbox" checked={utiliserAvoir} onChange={e => setUtiliserAvoir(e.target.checked)} /> {t('cpt.utiliserAvoir', { m: fcfa(Math.min(avoirDispo, aPayer)) })}</label>
+                )}
+                <label className="check"><input type="checkbox" checked={partiel} onChange={e => { setPartiel(e.target.checked); if (!e.target.checked && !reservation) setPayeMaintenant(0); }} /> {t('cpt.partiel')}</label>
+                <label className="check"><input type="checkbox" checked={reservation} onChange={e => setReservation(e.target.checked)} /> {t('cpt.reservation')}</label>
+                {(partiel || reservation) && (
+                  <label className="field"><span className="field-label">{t('cpt.payeMaintenant')}</span><NumInput label={t('cpt.payeMaintenant')} value={payeMaintenant} onChange={setPayeMaintenant} step={1000} /></label>
+                )}
+                {credit > 0 && <div className="hint">{resa ? t('cpt.resaHint', { m: fcfa(credit) }) : t('cpt.creditHint', { m: fcfa(credit), max: fcfa(client!.plafondCredit) })}</div>}
+              </div>
+            )}
           </div>
 
           <div className="cart-sec">
@@ -282,11 +318,14 @@ export default function Caisse() {
             {tot.remiseMontant > 0 && <div><dt>{t('ticket.remise')}</dt><dd>−{fcfa(tot.remiseMontant)}</dd></div>}
             {remPts > 0 && <div className="fid-total"><dt>{t('fid.remise')} ({num(pts)})</dt><dd>−{fcfa(remPts)}</dd></div>}
             <div className="grand"><dt>{t('ticket.total')}</dt><dd>{fcfa(aPayer)}</dd></div>
+            {avoir > 0 && <div className="green"><dt>{t('cpt.avoirUtilise')}</dt><dd>−{fcfa(avoir)}</dd></div>}
+            {credit > 0 && <div className="red"><dt>{resa ? t('cpt.resteResa') : t('cpt.resteCredit')}</dt><dd>{fcfa(credit)}</dd></div>}
+            {(avoir > 0 || credit > 0) && <div className="strong"><dt>{t('cpt.aEncaisser')}</dt><dd>{fcfa(paye)}</dd></div>}
             {admin && cart.length > 0 && <div className="muted-s"><dt>{t('caisse.marge')}</dt><dd>{fcfa(tot.marge - remPts)}</dd></div>}
           </dl>
           {gagnes > 0 && cart.length > 0 && <p className="hint fid-gain"><LuGift /> {t('fid.gagnera', { n: num(gagnes) })}</p>}
           {problems.length > 0 && <ul className="problems" role="alert">{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
-          <button className="btn btn-primary btn-block btn-lg" disabled={!cartOk || problems.length > 0 || busy} onClick={submit}><LuCheck /> {t('caisse.valider')} {aPayer > 0 && `· ${fcfa(aPayer)}`}</button>
+          <button className="btn btn-primary btn-block btn-lg" disabled={!cartOk || problems.length > 0 || busy} onClick={submit}><LuCheck /> {resa ? t('cpt.validerResa') : t('caisse.valider')} {paye > 0 && `· ${fcfa(paye)}`}</button>
           </div>
         </aside>
       </div>

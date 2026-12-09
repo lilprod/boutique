@@ -29,8 +29,11 @@ class VenteService
      *         par la tablette : heure réelle de la vente et montant encaissé. Les règles qui ont pu changer depuis (stock,
      *         unités autorisées, minimum, plafond de remise) ne bloquent plus : elles deviennent des anomalies signalées.
      * @param  string|null  $uuid  identifiant choisi par la tablette : un second envoi renvoie la vente déjà enregistrée
+     * @param  array{paye?: ?int, avoir?: int, reservation?: bool}|null  $reglement  paiement partiel : montant payé tout de
+     *         suite (absent = tout), avoir du client utilisé, et réservation (pagnes mis de côté jusqu'au paiement complet).
+     *         Le reste devient une dette du client : plafonnée pour un vendeur, sauf réservation.
      */
-    public function valider(User $vendeur, array $cart, ?int $clientId, string $remiseType, float $remiseValeur, array $paiement, int $pointsUtilises = 0, ?array $horsLigne = null, ?string $uuid = null): Vente
+    public function valider(User $vendeur, array $cart, ?int $clientId, string $remiseType, float $remiseValeur, array $paiement, int $pointsUtilises = 0, ?array $horsLigne = null, ?string $uuid = null, ?array $reglement = null): Vente
     {
         if ($uuid !== null && ($deja = Vente::query()->forCurrentContext($vendeur)->where('uuid', $uuid)->first())) {
             return $deja->load('lignes', 'client', 'vendeur:id,nom');
@@ -46,6 +49,9 @@ class VenteService
             }
             if ($pointsUtilises > 0) {
                 throw new RegleMetierException('Les points de fidélité ne s’utilisent pas hors ligne.');
+            }
+            if ($reglement !== null && (($reglement['avoir'] ?? 0) > 0 || ($reglement['paye'] ?? null) !== null || ! empty($reglement['reservation']))) {
+                throw new RegleMetierException('Crédit, avoir et réservation ne se font pas hors ligne.');
             }
         }
         $anomalies = [];
@@ -70,7 +76,7 @@ class VenteService
             });
         }
 
-        return DB::transaction(function () use ($vendeur, $cart, $clientId, $remiseType, $remiseValeur, $paiement, $pointsUtilises, $horsLigne, $uuid, $venduLe, &$anomalies) {
+        return DB::transaction(function () use ($vendeur, $cart, $clientId, $remiseType, $remiseValeur, $paiement, $pointsUtilises, $horsLigne, $uuid, $venduLe, $reglement, &$anomalies) {
             // Verrou d'exclusion sur la ligne unique des paramètres : sérialise les ventes pour que
             // deux caisses n'obtiennent jamais le même numéro. Ordre fixe des verrous pour éviter les
             // interblocages : paramètres, puis client, puis stock (annuler() suit le même ordre).
@@ -212,13 +218,49 @@ class VenteService
             $total -= $remisePoints;
             $pointsGagnes = $client ? $parametres->pointsGagnes($total) : 0;
 
+            // Règlement : avoir du client, montant payé tout de suite, le reste en dette (crédit ou réservation).
+            $avoir = (int) ($reglement['avoir'] ?? 0);
+            $reservation = (bool) ($reglement['reservation'] ?? false);
+            if ($avoir < 0) {
+                throw new RegleMetierException('Montant d’avoir invalide.');
+            }
+            if ($avoir > 0) {
+                if (! $client) {
+                    throw new RegleMetierException('Choisissez le client dont l’avoir est utilisé.');
+                }
+                if ($avoir > max(0, (int) $client->solde)) {
+                    throw new RegleMetierException('Avoir insuffisant : :nom dispose de :n FCFA.', ['nom' => $client->nom, 'n' => number_format(max(0, (int) $client->solde), 0, ',', ' ')]);
+                }
+                if ($avoir > $total) {
+                    throw new RegleMetierException('L’avoir utilisé dépasse le total du ticket.');
+                }
+            }
+            $paye = isset($reglement['paye']) ? (int) $reglement['paye'] : $total - $avoir;
+            if ($paye < 0 || $paye > $total - $avoir) {
+                throw new RegleMetierException('Le montant payé doit être compris entre 0 et :n FCFA.', ['n' => number_format($total - $avoir, 0, ',', ' ')]);
+            }
+            $credit = $total - $avoir - $paye;
+            if (($credit > 0 || $reservation) && ! $client) {
+                throw new RegleMetierException('Choisissez le client : il faut savoir qui paiera le reste.');
+            }
+            // Vente à crédit (les pagnes partent) : le vendeur reste sous le plafond fixé par l'administrateur.
+            // Réservation : les pagnes restent en boutique jusqu'au paiement complet, pas de plafond.
+            if ($credit > 0 && ! $reservation && ! $vendeur->estAdmin()) {
+                $detteApres = max(0, -((int) $client->solde - $avoir - $credit));
+                if ($detteApres > (int) $client->plafond_credit) {
+                    throw new RegleMetierException('Plafond de crédit dépassé : :nom peut devoir au plus :max FCFA (dette actuelle : :dette FCFA).', [
+                        'nom' => $client->nom, 'max' => number_format((int) $client->plafond_credit, 0, ',', ' '), 'dette' => number_format($client->dette(), 0, ',', ' '),
+                    ]);
+                }
+            }
+
             $mode = $paiement['mode'];
-            if (in_array($mode, ['flooz', 'tmoney'], true) && empty(trim($paiement['reference'] ?? ''))) {
+            if ($paye > 0 && in_array($mode, ['flooz', 'tmoney'], true) && empty(trim($paiement['reference'] ?? ''))) {
                 throw new RegleMetierException('La référence de la transaction est obligatoire pour le mobile money.');
             }
             $recu = $paiement['recu'] ?? null;
             // Hors ligne, le montant reçu a été contrôlé par la tablette sur son propre total : un écart est signalé plus bas.
-            if ($horsLigne === null && $mode === 'especes' && $recu && $recu > 0 && $recu < $total) {
+            if ($horsLigne === null && $mode === 'especes' && $recu && $recu > 0 && $recu < $paye) {
                 throw new RegleMetierException('Le montant reçu est inférieur au total.');
             }
 
@@ -246,6 +288,8 @@ class VenteService
                 'paiement_mode' => $mode,
                 'paiement_reference' => $mode === 'flooz' || $mode === 'tmoney' ? trim($paiement['reference']) : null,
                 'paiement_recu' => $mode === 'especes' && $recu > 0 ? $recu : null,
+                'montant_paye' => $paye, 'avoir_utilise' => $avoir, 'credit_accorde' => $credit, 'reste_du' => $credit,
+                'reservation' => $reservation,
                 'statut' => 'validee',
                 'uuid' => $uuid,
                 'hors_ligne' => $horsLigne !== null,
@@ -323,6 +367,12 @@ class VenteService
                 $fidelite = app(FideliteService::class);
                 $fidelite->mouvement($client, 'utilisation', -$pointsUtilises, $vente, $vendeur, 'Remise sur '.$vente->numeroAffiche());
                 $fidelite->mouvement($client, 'gain', $pointsGagnes, $vente, $vendeur, 'Achat '.$vente->numeroAffiche());
+
+                $compte = app(CompteClientService::class);
+                $compte->operation($client, 'avoir_utilise', -$avoir, $vente, $vendeur, ['motif' => 'Avoir utilisé '.$vente->numeroAffiche()]);
+                $compte->operation($client, 'credit', -$credit, $vente, $vendeur, [
+                    'motif' => ($reservation ? 'Réservation ' : 'Crédit ').$vente->numeroAffiche(),
+                ]);
             }
 
             return $vente->load('lignes', 'client', 'vendeur:id,nom');
@@ -348,7 +398,7 @@ class VenteService
             }
 
             // Même ordre de verrous que valider() : client avant stock.
-            $client = $vente->client_id && ($vente->points_gagnes || $vente->points_utilises)
+            $client = $vente->client_id && ($vente->points_gagnes || $vente->points_utilises || $vente->avoir_utilise || $vente->credit_accorde || $vente->reservation)
                 ? Client::whereKey($vente->client_id)->lockForUpdate()->first()
                 : null;
 
@@ -381,9 +431,17 @@ class VenteService
                 $fidelite = app(FideliteService::class);
                 $fidelite->mouvement($client, 'annulation', (int) $vente->points_utilises, $vente, $utilisateur, 'Points rendus — annulation '.$vente->numeroAffiche());
                 $fidelite->mouvement($client, 'annulation', -(int) $vente->points_gagnes, $vente, $utilisateur, 'Points retirés — annulation '.$vente->numeroAffiche());
+
+                // Compte : l'avoir utilisé est rendu et la dette effacée ; ce que le client a réglé ensuite sur
+                // cette vente lui reste donc en avoir. Réservation abandonnée : l'acompte versé à la commande
+                // aussi (vente ordinaire : l'argent payé à la caisse est rendu en main propre, comme avant).
+                app(CompteClientService::class)->operation($client, 'annulation',
+                    (int) $vente->avoir_utilise + (int) $vente->credit_accorde + ($vente->reservation ? (int) $vente->montant_paye : 0),
+                    $vente, $utilisateur, ['motif' => 'Annulation '.$vente->numeroAffiche()]);
             }
 
             $vente->update([
+                'reste_du' => 0,
                 'statut' => 'annulee', 'annulation_date' => now(),
                 'annulation_user_id' => $utilisateur->id, 'annulation_motif' => trim($motif),
             ]);

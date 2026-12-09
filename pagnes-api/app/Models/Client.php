@@ -11,12 +11,24 @@ class Client extends Model
 {
     use TenantScoped;
 
-    // `points` n'est pas modifiable en masse : seul FideliteService fait varier le solde (avec trace).
+    // `points` et `solde` ne sont pas modifiables en masse : seuls FideliteService et CompteClientService
+    // les font varier (avec trace). Le plafond de crédit se fixe par une route réservée à l'administrateur.
     protected $fillable = ['tenant_id', 'boutique_id', 'nom', 'telephone', 'adresse'];
 
     protected function casts(): array
     {
-        return ['points' => 'integer'];
+        return ['points' => 'integer', 'solde' => 'integer', 'plafond_credit' => 'integer'];
+    }
+
+    public function operationsCompte(): HasMany
+    {
+        return $this->hasMany(OperationCompte::class);
+    }
+
+    /** Ce que le client doit (0 s'il a un avoir). */
+    public function dette(): int
+    {
+        return max(0, -(int) $this->solde);
     }
 
     public function mouvementsPoints(): HasMany

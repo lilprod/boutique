@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { LuBan, LuSearch } from 'react-icons/lu';
+import { LuBan, LuPackageCheck, LuSearch } from 'react-icons/lu';
 import type { Vente } from '../types';
 import { useApp } from '../store';
-import { get } from '../api';
+import { ApiError, get, post } from '../api';
 import { t } from '../i18n';
 import { Badge, Empty, Field, Modal, SkeletonRows, useUI } from '../components/ui';
 import { TicketModal } from '../components/TicketModal';
@@ -26,6 +26,20 @@ export default function Ventes() {
 
   // Recherche, statut et dates sont appliqués par le serveur ; un vendeur n'y trouve que ses propres ventes.
   const list = usePaged<Vente>('/ventes', { q: useDebounced(q.trim()), statut, du, au }, toVente);
+
+  /** Réservation entièrement payée : les pagnes mis de côté sont remis au client. */
+  const remettre = async () => {
+    if (busy || !sel) return;
+    setBusy(true);
+    try {
+      setSel(toVente(await post(`/ventes/${sel.id}/remettre`)));
+      toast(t('cpt.remisOk')); void list.reload();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : t('err.inattendue'), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const doCancel = async () => {
     if (busy || !sel) return;
@@ -59,6 +73,8 @@ export default function Ventes() {
                   <td className="strong">{numeroVente(v.numero)}
                     {v.horsLigne && <span className="badge mute hl-badge" title={t('hl.badgeTitre')}>{t('hl.badge')}</span>}
                     {v.anomalies?.length ? <span className="badge warn hl-badge" title={v.anomalies.map(texteAnomalie).join('\n')}>{t('hl.aVerifier')}</span> : null}
+                    {v.statut === 'validee' && v.reservation && <span className="badge info hl-badge">{v.retireeLe ? t('cpt.badgeRemise') : t('cpt.badgeResa')}</span>}
+                    {v.statut === 'validee' && v.resteDu > 0 && <span className="badge bad hl-badge">{t('cpt.badgeReste', { m: fcfa(v.resteDu) })}</span>}
                   </td><td>{fmtDateTime(v.date)}</td>
                   <td>{v.vendeurNom ?? '—'}</td><td>{v.clientNom ?? '—'}</td>
                   <td className="r">{v.lignes.length}</td><td>{t('pay.' + v.paiement.mode)}</td><td className="r strong">{fcfa(v.total)}</td>
@@ -88,6 +104,11 @@ export default function Ventes() {
               {sel.anomalies?.length ? <ul>{sel.anomalies.map((a, i) => <li key={i}>{texteAnomalie(a)}</li>)}</ul> : <div className="muted-s">{t('hl.sansEcart')}</div>}
             </div>
           ) : undefined}>
+          {sel.statut === 'validee' && sel.reservation && !sel.retireeLe && (
+            <button className="btn" disabled={busy || sel.resteDu > 0} title={sel.resteDu > 0 ? t('cpt.resteAvantRemise', { m: fcfa(sel.resteDu) }) : undefined} onClick={() => void remettre()}>
+              <LuPackageCheck /> {t('cpt.remettre')}
+            </button>
+          )}
           {admin && sel.statut === 'validee' && <button className="btn btn-danger" onClick={() => setCancel(true)}><LuBan /> {t('ventes.annuler')}</button>}
         </TicketModal>
       )}

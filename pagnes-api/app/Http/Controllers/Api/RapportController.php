@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Client;
 use App\Models\LigneVente;
+use App\Models\OperationCompte;
 use App\Models\Mouvement;
 use App\Models\Parametre;
 use App\Models\Produit;
@@ -33,6 +35,8 @@ class RapportController extends Controller
         $lignes = LigneVente::query()->forCurrentContext($user)->join('ventes', 'ventes.id', '=', 'lignes_vente.vente_id')
             ->where('ventes.statut', 'validee')->whereBetween('ventes.created_at', [$du, $au]);
         $brut = (int) (clone $lignes)->sum('lignes_vente.brut');
+        $reglements = fn (): Builder => OperationCompte::query()->forCurrentContext($user)->where('type', 'reglement')
+            ->whereBetween('created_at', [$du, $au]);
         $ca = (int) $t->ca;
         $ventes = (int) $t->ventes;
 
@@ -45,13 +49,15 @@ class RapportController extends Controller
                 'remises' => max(0, $brut - $ca), 'remise_points' => (int) $t->points,
                 'annulees' => Vente::query()->forCurrentContext($user)->where('statut', 'annulee')->whereBetween('created_at', [$du, $au])->count(),
                 'hors_ligne' => (int) $t->hors_ligne, 'anomalies' => (int) $t->anomalies,
+                // Crédit : dettes accordées sur la période, règlements reçus, et ce que les clients doivent aujourd'hui.
+                'credits' => (int) $validees()->sum('credit_accorde'),
+                'reglements' => (int) $reglements()->sum('montant'),
+                'encours' => (int) -Client::query()->forCurrentContext($user)->where('solde', '<', 0)->sum('solde'),
             ],
             'par_jour' => $validees()->selectRaw('DATE(created_at) as jour, COUNT(*) as ventes, SUM(total) as ca, SUM(marge) as marge')
                 ->groupBy('jour')->orderBy('jour')->get()
                 ->map(fn ($r) => ['date' => (string) $r->jour, 'ventes' => (int) $r->ventes, 'ca' => (int) $r->ca, 'marge' => (int) $r->marge]),
-            'par_paiement' => $validees()->selectRaw('paiement_mode as mode, COUNT(*) as ventes, SUM(total) as ca')
-                ->groupBy('paiement_mode')->orderByDesc('ca')->get()
-                ->map(fn ($r) => ['mode' => $r->mode, 'ventes' => (int) $r->ventes, 'ca' => (int) $r->ca]),
+            'par_paiement' => $this->encaissements($validees(), $reglements()),
             'par_vendeur' => $validees()->join('users', 'users.id', '=', 'ventes.vendeur_id')
                 ->selectRaw('ventes.vendeur_id, users.nom, COUNT(*) as ventes, SUM(ventes.total) as ca, SUM(ventes.marge) as marge')
                 ->groupBy('ventes.vendeur_id', 'users.nom')->orderByDesc('ca')->get()
@@ -67,6 +73,26 @@ class RapportController extends Controller
         ];
     }
 
+    /**
+     * Argent réellement reçu, par moyen de paiement : la part payée à la vente (sans l'avoir ni le crédit)
+     * et les règlements de dettes ou de réservations reçus sur la période.
+     */
+    private function encaissements(Builder $ventes, Builder $reglements): array
+    {
+        $parMode = [];
+        foreach ($ventes->where('montant_paye', '>', 0)->selectRaw('paiement_mode as mode, COUNT(*) as n, SUM(montant_paye) as montant')->groupBy('paiement_mode')->get() as $r) {
+            $parMode[$r->mode] = ['mode' => $r->mode, 'ventes' => (int) $r->n, 'reglements' => 0, 'montant' => (int) $r->montant];
+        }
+        foreach ($reglements->selectRaw('paiement_mode as mode, COUNT(*) as n, SUM(montant) as montant')->groupBy('paiement_mode')->get() as $r) {
+            $parMode[$r->mode] ??= ['mode' => $r->mode, 'ventes' => 0, 'reglements' => 0, 'montant' => 0];
+            $parMode[$r->mode]['reglements'] = (int) $r->n;
+            $parMode[$r->mode]['montant'] += (int) $r->montant;
+        }
+        usort($parMode, fn ($a, $b) => $b['montant'] <=> $a['montant']);
+
+        return array_values($parMode);
+    }
+
     /** Une ligne par vente (validées et annulées) de la période. */
     public function exportVentes(Request $request)
     {
@@ -76,14 +102,16 @@ class RapportController extends Controller
 
         return Csv::telecharger($this->nom('ventes', $du, $au), [
             __('Numéro'), __('Date'), __('Vendeur'), __('Client'), __('Statut'), __('Articles'), __('Sous-total'), __('Remise'),
-            __('Remise points'), __('Total'), __('Marge'), __('Paiement'), __('Référence'), __('Hors ligne'), __('Anomalies'),
+            __('Remise points'), __('Total'), __('Marge'), __('Paiement'), __('Référence'), __('Payé'), __('Avoir utilisé'),
+            __('Crédit accordé'), __('Reste dû'), __('Réservation'), __('Hors ligne'), __('Anomalies'),
         ], (function () use ($q) {
             foreach ($q->lazy(500) as $v) {
                 yield [
                     $v->numeroAffiche(), $this->date($v->created_at), $v->vendeur?->nom, $v->client?->nom,
                     $v->statut === 'validee' ? __('Validée') : __('Annulée'), $v->lignes_count, (int) $v->sous_total,
                     (int) $v->remise_montant, (int) $v->remise_points, (int) $v->total, (int) $v->marge, $this->modePaiement($v->paiement_mode),
-                    $v->paiement_reference, (bool) $v->hors_ligne, $v->anomalies ? count($v->anomalies) : 0,
+                    $v->paiement_reference, (int) $v->montant_paye, (int) $v->avoir_utilise, (int) $v->credit_accorde, (int) $v->reste_du,
+                    (bool) $v->reservation, (bool) $v->hors_ligne, $v->anomalies ? count($v->anomalies) : 0,
                 ];
             }
         })());

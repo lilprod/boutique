@@ -10,7 +10,7 @@ export function Ticket({ vente, format }: { vente: Vente; format: '80mm' | 'A4' 
   const p = db.parametres;
   const vendeur = vente.vendeurNom ?? db.users.find(u => u.id === vente.vendeurId)?.nom;
   const client = vente.clientNom; // l'API joint le client à chaque vente
-  const rendu = vente.paiement.recu ? vente.paiement.recu - vente.total : 0;
+  const rendu = vente.paiement.recu ? vente.paiement.recu - vente.montantPaye : 0;
   return (
     <div className={'ticket ' + (format === 'A4' ? 'a4' : 'w80')}>
       <div className="t-head">
@@ -46,11 +46,15 @@ export function Ticket({ vente, format }: { vente: Vente; format: '80mm' | 'A4' 
         {vente.remiseMontant > 0 && <div><span>{t('ticket.remise')}</span><span>−{fcfa(vente.remiseMontant)}</span></div>}
         {vente.remisePoints > 0 && <div><span>{t('fid.remise')} ({t('fid.utilises', { n: num(vente.pointsUtilises) })})</span><span>−{fcfa(vente.remisePoints)}</span></div>}
         <div className="t-grand"><span>{t('ticket.total')}</span><span>{fcfa(vente.total)}</span></div>
+        {vente.avoirUtilise > 0 && <div><span>{t('cpt.avoirUtilise')}</span><span>−{fcfa(vente.avoirUtilise)}</span></div>}
+        {vente.montantPaye !== vente.total && <div><span>{t('cpt.paye')}</span><span>{fcfa(vente.montantPaye)}</span></div>}
+        {vente.creditAccorde > 0 && <div className="t-strong"><span>{vente.reservation ? t('cpt.resteResa') : t('cpt.resteCredit')}</span><span>{fcfa(vente.resteDu)}</span></div>}
         <div><span>{t('ticket.paiement')}</span><span>{t('pay.' + vente.paiement.mode)}</span></div>
         {vente.paiement.reference && <div><span>{t('ticket.reference')}</span><span>{vente.paiement.reference}</span></div>}
         {vente.paiement.recu ? <><div><span>{t('ticket.recu')}</span><span>{fcfa(vente.paiement.recu)}</span></div><div><span>{t('ticket.rendu')}</span><span>{fcfa(Math.max(0, rendu))}</span></div></> : null}
         {vente.pointsGagnes > 0 && <div><span>{t('fid.gagnes')}</span><span>+{num(vente.pointsGagnes)}</span></div>}
       </div>
+      {vente.reservation && <div className="t-note">{vente.retireeLe ? t('cpt.resaRemise', { d: fmtDateTime(vente.retireeLe) }) : t('cpt.resaTicket')}</div>}
       <div className="t-foot">{p.messageTicket}</div>
     </div>
   );

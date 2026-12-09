@@ -111,6 +111,11 @@ class VenteController extends Controller
             'hors_ligne' => 'nullable|array',
             'hors_ligne.vendue_le' => 'required_with:hors_ligne|date',
             'hors_ligne.total' => 'required_with:hors_ligne|integer|min:0',
+            // Paiement partiel : payé tout de suite (absent = tout), avoir du client utilisé, réservation.
+            'reglement' => 'nullable|array',
+            'reglement.paye' => 'nullable|integer|min:0',
+            'reglement.avoir' => 'nullable|integer|min:0',
+            'reglement.reservation' => 'nullable|boolean',
         ]);
 
         $cart = array_map(fn ($l) => [
@@ -128,7 +133,7 @@ class VenteController extends Controller
             $vente = $this->service->valider(
                 $request->user(), $cart, $data['client_id'] ?? null,
                 $data['remise_type'], (float) $data['remise_valeur'], $data['paiement'], (int) ($data['points_utilises'] ?? 0),
-                $horsLigne, $uuid
+                $horsLigne, $uuid, $data['reglement'] ?? null
             );
 
             // 200 : cette vente avait déjà été reçue (renvoi après une coupure), rien n'a été enregistré de nouveau.
@@ -144,6 +149,24 @@ class VenteController extends Controller
 
             return response()->json($this->masquerCouts($deja->load('lignes', 'client', 'vendeur:id,nom'), $request), 200);
         }
+    }
+
+    /** Réservation entièrement payée : les pagnes mis de côté sont remis au client. */
+    public function remettre(Request $request, Vente $vente)
+    {
+        abort_unless($vente->belongsToCurrentContext($request->user()), 404);
+        if (! $vente->reservation || $vente->statut !== 'validee') {
+            return response()->json(['message' => __('Cette vente n’est pas une réservation en cours.')], 422);
+        }
+        if ($vente->retiree_le) {
+            return response()->json(['message' => __('Ces pagnes ont déjà été remis au client.')], 422);
+        }
+        if ($vente->reste_du > 0) {
+            return response()->json(['message' => __('Il reste :n FCFA à payer avant de remettre les pagnes.', ['n' => number_format($vente->reste_du, 0, ',', ' ')])], 422);
+        }
+        $vente->update(['retiree_le' => now()]);
+
+        return response()->json($this->masquerCouts($vente->load('lignes', 'client', 'vendeur:id,nom'), $request));
     }
 
     public function annuler(Request $request, Vente $vente)

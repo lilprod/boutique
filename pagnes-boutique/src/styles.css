@@ -866,3 +866,23 @@ input[type="file"].input { padding: 7px var(--s-2); }
 /* Cinq montants côte à côte : taille réduite, un montant ne se coupe jamais en deux. */
 .kpis-rap .kpi-v { font-size: clamp(18px, 1.6vw, 24px); white-space: nowrap; overflow-wrap: normal; }
 @media (max-width: 640px) { .export-list li { flex-wrap: wrap; } .export-list li .btn { margin-left: 32px; } }
+
+/* Compte client à la caisse */
+.compte-box { display: grid; gap: 6px; margin-top: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px dashed var(--border); border-radius: var(--r); }
+.compte-solde { font-weight: 600; font-size: 13.5px; }
+.compte-solde.red, .totals .red dd { color: var(--danger-ink); }
+.compte-solde.green, .totals .green dd { color: var(--success-ink); }
+.totals .strong dt, .totals .strong dd { font-weight: 600; }
+.t-note { margin-top: 6px; padding-top: 6px; border-top: 1px dashed currentColor; font-size: 11px; text-align: center; }
+.t-strong span { font-weight: 700; }
+
+/* Fiche compte client */
+.compte { display: grid; gap: var(--s-3); }
+.compte h3 { margin: var(--s-2) 0 0; font-size: 14px; }
+.compte-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); }
+.compte-chiffres > div { display: grid; gap: 4px; padding: var(--s-3); border: 1px solid var(--border); border-radius: var(--r); }
+.compte .kpi-v.red, .points-link.red { color: var(--danger-ink); }
+.compte .kpi-v.green, .points-link.green { color: var(--success-ink); }
+.compte-ventes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.compte-ventes li { display: flex; gap: 6px; align-items: center; font-size: 13.5px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--surface-3); }
+.compte-form { display: grid; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--border); }

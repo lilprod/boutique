@@ -49,6 +49,7 @@ export const toVariante = (v: any): Variante => ({
 export const toClient = (c: any): Client => ({
   id: s(c.id), nom: c.nom, telephone: c.telephone ?? '', adresse: c.adresse ?? '', creeLe: c.created_at,
   achats: n(c.achats), depense: n(c.depense), derniereVente: c.derniere_vente ?? undefined, points: n(c.points),
+  solde: n(c.solde), plafondCredit: n(c.plafond_credit),
 });
 
 const toLigne = (l: any): LigneVente => ({
@@ -69,6 +70,8 @@ export const toVente = (v: any): Vente => ({
   statut: v.statut,
   annulation: v.statut === 'annulee' ? { date: v.annulation_date, userId: s(v.annulation_user_id), motif: v.annulation_motif ?? '' } : undefined,
   horsLigne: !!v.hors_ligne, uuid: v.uuid ?? undefined, totalEncaisse: v.total_encaisse ?? undefined, anomalies: v.anomalies ?? undefined,
+  montantPaye: v.montant_paye == null ? n(v.total) : n(v.montant_paye), avoirUtilise: n(v.avoir_utilise), creditAccorde: n(v.credit_accorde),
+  resteDu: n(v.reste_du), reservation: !!v.reservation, retireeLe: v.retiree_le ?? undefined,
 });
 
 export const toMouvement = (m: any): Mouvement => ({
@@ -121,6 +124,7 @@ export const fromVente = (i: VenteInput) => ({
   },
   lignes: i.cart.map(c => ({ variante_id: Number(c.varianteId), unite: c.unite, quantite: c.quantite, remise_type: c.remise.type, remise_valeur: c.remise.valeur })),
   points_utilises: i.clientId && i.pointsUtilises ? Math.round(i.pointsUtilises) : 0,
+  ...(i.reglement ? { reglement: { paye: i.reglement.paye, avoir: i.reglement.avoir ?? 0, reservation: !!i.reglement.reservation } } : {}),
 });
 
 export const fromClient = (c: Client) => ({ nom: c.nom.trim(), telephone: c.telephone.trim() || null, adresse: c.adresse.trim() || null });

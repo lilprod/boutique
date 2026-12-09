@@ -12,7 +12,9 @@ export type PhotoChange = { file: Blob } | { remove: true };
 export interface VenteInput {
   /** Identifiant de la vente, choisi par la caisse : un envoi rejoué (coupure, hors ligne) ne crée jamais de doublon. */
   uuid?: string;
-  cart: CartLine[]; clientId?: string; /** Fiche du client choisi (solde de points pour le contrôle immédiat). */ client?: Client; remise: Remise; mode: ModePaiement; reference?: string; recu?: number; pointsUtilises?: number }
+  cart: CartLine[]; clientId?: string;
+  /** Paiement partiel : payé maintenant (absent = tout), avoir du client utilisé, réservation (pagnes mis de côté). */
+  reglement?: { paye?: number; avoir?: number; reservation?: boolean }; /** Fiche du client choisi (solde de points pour le contrôle immédiat). */ client?: Client; remise: Remise; mode: ModePaiement; reference?: string; recu?: number; pointsUtilises?: number }
 
 const fail = (error: string): Res<any> => ({ ok: false, error });
 const good = <T,>(data?: T): Res<T> => ({ ok: true, data });
@@ -393,7 +395,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (refus) return fail(t(refus.cle, refus.vars));
       const aPayer = tot.total - remisePoints(d.parametres, points);
       if ((i.mode === 'flooz' || i.mode === 'tmoney') && !(i.reference || '').trim()) return fail(t('err.reference'));
-      if (i.mode === 'especes' && i.recu && i.recu > 0 && i.recu < aPayer) return fail(t('err.recuInsuffisant'));
+      // Le montant reçu se compare à ce qui est payé maintenant (le reste peut aller à l'avoir ou au crédit).
+      const payeMaintenant = i.reglement?.paye ?? aPayer - (i.reglement?.avoir ?? 0);
+      if (i.mode === 'especes' && i.recu && i.recu > 0 && i.recu < payeMaintenant) return fail(t('err.recuInsuffisant'));
       const uuid = i.uuid ?? nouvelUuid();
       const payload = { ...fromVente(i), uuid };
       if (!horsLigneRef.current) {
@@ -410,11 +414,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       // Hors ligne : la vente est gardée sur la tablette et partira au retour du réseau (même uuid : jamais de doublon).
       if (points > 0) return fail(t('err.pointsHorsLigne'));
+      if (i.reglement && ((i.reglement.avoir ?? 0) > 0 || i.reglement.paye !== undefined || i.reglement.reservation)) return fail(t('err.creditHorsLigne'));
       const maintenant = new Date().toISOString();
       const vente: Vente = {
         id: uuid, uuid, numero: 0, date: maintenant, horsLigne: true, totalEncaisse: tot.total,
         vendeurId: userRef.current.id, vendeurNom: userRef.current.nom, clientId: i.client?.id, clientNom: i.client?.nom,
         lignes, sousTotal: tot.sousTotal, remise: i.remise, remiseMontant: tot.remiseMontant, total: tot.total, marge: 0,
+        montantPaye: tot.total, avoirUtilise: 0, creditAccorde: 0, resteDu: 0, reservation: false,
         pointsUtilises: 0, remisePoints: 0, pointsGagnes: 0,
         paiement: { mode: i.mode, reference: i.reference?.trim() || undefined, recu: i.mode === 'especes' && i.recu ? i.recu : undefined },
         statut: 'validee',
