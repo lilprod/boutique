@@ -36,6 +36,8 @@ export interface MouvementPoints { id: string; date: string; type: TypeMouvement
 export type ModePaiement = 'especes' | 'flooz' | 'tmoney' | 'carte';
 export interface Remise { type: 'pct' | 'fcfa'; valeur: number }
 export interface LigneVente {
+  /** Identifiant de la ligne (vente enregistrée) et quantité déjà rendue par le client. */
+  id?: string; quantiteRetournee?: number; net?: number;
   varianteId: string; produitId: string; libelle: string; coloris: string;
   /** `yards` sert au calcul du coût ; `quantiteStock` est ce qui sort du stock, dans l'unité de stock de la boutique. */
   unite: UniteVente; quantite: number; yards: number; quantiteStock: number; prixUnitaire: number;
@@ -58,7 +60,10 @@ export interface Vente {
   horsLigne?: boolean; uuid?: string; totalEncaisse?: number; anomalies?: Anomalie[];
   /** Règlement : payé à la caisse, avoir du client utilisé, crédit accordé et ce qui en reste dû ; réservation et date de remise des pagnes. */
   montantPaye: number; avoirUtilise: number; creditAccorde: number; resteDu: number; reservation: boolean; retireeLe?: string;
+  /** Retours partiels : cumul rendu et détail. */
+  montantRetourne: number; retours: Retour[];
 }
+export interface Retour { id: string; date: string; montant: number; detteReduite: number; rembourse: number; avoir: number; mode?: ModePaiement; motif: string; userNom?: string }
 /** Écart constaté par le serveur à la réception d'une vente hors ligne. */
 export interface Anomalie { type: 'stock' | 'ecart' | 'remise' | 'unite' | 'minimum'; produit?: string; coloris?: string; manque?: number; unite?: 'pagne' | 'yard' | 'metre'; encaisse?: number; calcule?: number; pct?: number; max?: number }
 

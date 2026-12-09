@@ -57,7 +57,7 @@ class VarianteController extends Controller
     public function mouvements(Request $request)
     {
         // Ni variante ni produit embarqués (photo comprise) : le frontend les a déjà via /produits.
-        $filtres = $request->validate(['type' => 'nullable|in:entree,vente,annulation,ajustement', 'variante_id' => 'nullable|integer']);
+        $filtres = $request->validate(['type' => 'nullable|in:entree,vente,annulation,ajustement,retour,reception', 'variante_id' => 'nullable|integer']);
         $q = Mouvement::query()
             ->forCurrentContext($request->user())
             ->with('utilisateur:id,nom')->latest()->latest('id');

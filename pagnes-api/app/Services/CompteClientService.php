@@ -27,7 +27,7 @@ class CompteClientService
 
         return OperationCompte::create([
             'tenant_id' => $client->tenant_id, 'boutique_id' => $client->boutique_id, 'client_id' => $client->id,
-            'vente_id' => $vente?->id, 'type' => $type, 'montant' => $montant, 'solde_apres' => (int) $client->solde,
+            'vente_id' => $vente?->id, 'retour_id' => $extra['retour_id'] ?? null, 'type' => $type, 'montant' => $montant, 'solde_apres' => (int) $client->solde,
             'paiement_mode' => $extra['mode'] ?? null, 'reference' => $extra['reference'] ?? null,
             'motif' => $extra['motif'] ?? null, 'user_id' => $par?->id,
         ]);

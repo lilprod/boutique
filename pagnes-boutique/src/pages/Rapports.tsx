@@ -11,7 +11,7 @@ import type { UniteVente } from '../types';
 
 interface Rapport {
   du: string; au: string; unite_stock: UniteVente;
-  totaux: { ventes: number; ca: number; marge: number; panier_moyen: number; remises: number; remise_points: number; annulees: number; hors_ligne: number; anomalies: number; credits: number; reglements: number; encours: number };
+  totaux: { ventes: number; ca: number; marge: number; panier_moyen: number; remises: number; remise_points: number; annulees: number; hors_ligne: number; anomalies: number; credits: number; reglements: number; encours: number; retours: number; ca_net: number; marge_net: number };
   par_jour: { date: string; ventes: number; ca: number; marge: number }[];
   par_paiement: { mode: string; ventes: number; reglements: number; montant: number }[];
   par_vendeur: { vendeur_id: number; nom: string; ventes: number; ca: number; marge: number }[];
@@ -57,6 +57,7 @@ export default function Rapports() {
   const exports: { quoi: string; label: string; aide: string; periodique: boolean; visible: boolean }[] = [
     { quoi: 'ventes', label: t('rap.exVentes'), aide: t('rap.exVentesAide'), periodique: true, visible: true },
     { quoi: 'lignes', label: t('rap.exLignes'), aide: t('rap.exLignesAide'), periodique: true, visible: true },
+    { quoi: 'retours', label: t('rap.exRetours'), aide: t('rap.exRetoursAide'), periodique: true, visible: true },
     { quoi: 'mouvements', label: t('rap.exMouvements'), aide: t('rap.exMouvementsAide'), periodique: true, visible: true },
     { quoi: 'stock', label: t('rap.exStock'), aide: t('rap.exStockAide'), periodique: false, visible: true },
     { quoi: 'proprietaires', label: t('rap.exProprietaires'), aide: t('rap.exProprietairesAide'), periodique: true, visible: db.parametres.multiProprietaires },
@@ -84,12 +85,13 @@ export default function Rapports() {
       )}
 
       <section className="panel kpis kpis-rap" aria-label={t('rap.indicateurs')} aria-busy={r.loading}>
-        <div><span className="kpi-l">{t('rap.ca')}</span><span className="kpi-v">{d ? <CountUp value={d.totaux.ca} format={fcfa} /> : <Skeleton w={140} h={26} />}</span></div>
+        <div><span className="kpi-l">{t('rap.ca')}</span><span className="kpi-v">{d ? <CountUp value={d.totaux.ca} format={fcfa} /> : <Skeleton w={140} h={26} />}</span>
+          {d && d.totaux.retours > 0 && <span className="muted-s">{t('rap.caNet', { m: fcfa(d.totaux.ca_net), r: fcfa(d.totaux.retours) })}</span>}</div>
         <div><span className="kpi-l">{t('rap.ventes')}</span><span className="kpi-v">{d ? <CountUp value={d.totaux.ventes} /> : <Skeleton w={56} h={26} />}</span>
           {d && d.totaux.annulees > 0 && <span className="muted-s">{t('rap.annulees', { n: String(d.totaux.annulees) })}</span>}</div>
         <div><span className="kpi-l">{t('rap.panierMoyen')}</span><span className="kpi-v">{d ? <CountUp value={d.totaux.panier_moyen} format={fcfa} /> : <Skeleton w={120} h={26} />}</span></div>
         <div><span className="kpi-l">{t('rap.marge')}</span><span className="kpi-v green">{d ? <CountUp value={d.totaux.marge} format={fcfa} /> : <Skeleton w={120} h={26} />}</span>
-          {d && d.totaux.ca > 0 && <span className="muted-s">{t('rap.tauxMarge', { n: String(Math.round((d.totaux.marge / d.totaux.ca) * 100)) })}</span>}</div>
+          {d && d.totaux.ca > 0 && <span className="muted-s">{d.totaux.retours > 0 ? t('rap.margeNet', { m: fcfa(d.totaux.marge_net) }) : t('rap.tauxMarge', { n: String(Math.round((d.totaux.marge / d.totaux.ca) * 100)) })}</span>}</div>
         <div><span className="kpi-l">{t('rap.remises')}</span><span className="kpi-v">{d ? <CountUp value={d.totaux.remises} format={fcfa} /> : <Skeleton w={120} h={26} />}</span>
           {d && d.totaux.remise_points > 0 && <span className="muted-s">{t('rap.dontPoints', { m: fcfa(d.totaux.remise_points) })}</span>}</div>
       </section>

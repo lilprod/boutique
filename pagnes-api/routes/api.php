@@ -100,6 +100,7 @@ Route::middleware(['auth:sanctum', 'actif', 'choisir_boutique'])->group(function
             Route::put('clients/{client}/plafond', [ClientController::class, 'plafond']);
             Route::post('clients/{client}/compte', [ClientController::class, 'ajusterCompte']);
             Route::post('ventes/{vente}/annuler', [VenteController::class, 'annuler']);
+            Route::post('ventes/{vente}/retours', [VenteController::class, 'retour']);
 
             Route::put('parametres', [ParametreController::class, 'update']);
             Route::apiResource('proprietaires', ProprietaireController::class)->only(['store', 'update', 'destroy']);
@@ -110,6 +111,7 @@ Route::middleware(['auth:sanctum', 'actif', 'choisir_boutique'])->group(function
             Route::get('exports/lignes.csv', [RapportController::class, 'exportLignes']);
             Route::get('exports/mouvements.csv', [RapportController::class, 'exportMouvements']);
             Route::get('exports/stock.csv', [RapportController::class, 'exportStock']);
+            Route::get('exports/retours.csv', [RapportController::class, 'exportRetours']);
             Route::get('exports/proprietaires.csv', [RapportController::class, 'exportProprietaires']);
             Route::apiResource('promotions', PromotionController::class)->only(['store', 'update', 'destroy']);
             Route::apiResource('users', UserController::class)->only(['index', 'store', 'update']);

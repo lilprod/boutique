@@ -13,7 +13,7 @@ class OperationCompte extends Model
 
     protected $table = 'operations_compte';
 
-    protected $fillable = ['tenant_id', 'boutique_id', 'client_id', 'vente_id', 'type', 'montant', 'solde_apres', 'paiement_mode', 'reference', 'motif', 'user_id'];
+    protected $fillable = ['tenant_id', 'boutique_id', 'client_id', 'vente_id', 'retour_id', 'type', 'montant', 'solde_apres', 'paiement_mode', 'reference', 'motif', 'user_id'];
 
     protected function casts(): array
     {

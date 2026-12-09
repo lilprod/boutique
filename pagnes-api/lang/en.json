@@ -186,5 +186,19 @@
     "Plafond de crédit dépassé : :nom peut devoir au plus :max FCFA (dette actuelle : :dette FCFA).": "Credit limit exceeded: :nom may owe at most :max FCFA (current debt: :dette FCFA).",
     "Cette vente n’est pas une réservation en cours.": "This sale is not an open reservation.",
     "Ces pagnes ont déjà été remis au client.": "These fabrics have already been handed over.",
-    "Il reste :n FCFA à payer avant de remettre les pagnes.": ":n FCFA remain to be paid before handing over the fabrics."
+    "Il reste :n FCFA à payer avant de remettre les pagnes.": ":n FCFA remain to be paid before handing over the fabrics.",
+    "Montant": "Amount",
+    "Dette réduite": "Debt reduced",
+    "Remboursé": "Refunded",
+    "Avoir": "Credit note",
+    "Retour": "Return",
+    "Réception": "Receipt",
+    "Choisissez un remboursement ou un avoir.": "Choose a refund or a credit note.",
+    "Indiquez au moins un article rendu.": "Enter at least one returned item.",
+    "Cette vente est annulée.": "This sale is cancelled.",
+    "Article introuvable sur ce ticket.": "Item not found on this receipt.",
+    "« :produit — :coloris » : au plus :n à rendre.": "“:produit — :coloris”: at most :n can be returned.",
+    "Un avoir se crédite sur le compte d’un client : cette vente n’en a pas.": "A credit note goes to a customer account: this sale has no customer.",
+    "Choisissez le moyen de remboursement.": "Choose the refund method.",
+    "Cette vente a déjà eu un retour : enregistrez un retour pour les articles restants.": "This sale already has a return: record a return for the remaining items."
 }

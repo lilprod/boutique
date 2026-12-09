@@ -396,6 +396,10 @@ class VenteService
             if ($vente->statut === 'annulee') {
                 throw new RegleMetierException('Cette vente est déjà annulée.');
             }
+            // Après un retour, annuler en bloc rendrait une seconde fois stock, argent et points déjà rendus.
+            if ((int) $vente->montant_retourne > 0) {
+                throw new RegleMetierException('Cette vente a déjà eu un retour : enregistrez un retour pour les articles restants.');
+            }
 
             // Même ordre de verrous que valider() : client avant stock.
             $client = $vente->client_id && ($vente->points_gagnes || $vente->points_utilises || $vente->avoir_utilise || $vente->credit_accorde || $vente->reservation)

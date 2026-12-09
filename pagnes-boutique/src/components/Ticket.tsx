@@ -54,6 +54,13 @@ export function Ticket({ vente, format }: { vente: Vente; format: '80mm' | 'A4' 
         {vente.paiement.recu ? <><div><span>{t('ticket.recu')}</span><span>{fcfa(vente.paiement.recu)}</span></div><div><span>{t('ticket.rendu')}</span><span>{fcfa(Math.max(0, rendu))}</span></div></> : null}
         {vente.pointsGagnes > 0 && <div><span>{t('fid.gagnes')}</span><span>+{num(vente.pointsGagnes)}</span></div>}
       </div>
+      {vente.retours.length > 0 && (
+        <div className="t-tot t-retours">
+          {vente.retours.map(r => (
+            <div key={r.id}><span>{t('ret.ticket', { d: fmtDateTime(r.date) })}</span><span>−{fcfa(r.montant)}</span></div>
+          ))}
+        </div>
+      )}
       {vente.reservation && <div className="t-note">{vente.retireeLe ? t('cpt.resaRemise', { d: fmtDateTime(vente.retireeLe) }) : t('cpt.resaTicket')}</div>}
       <div className="t-foot">{p.messageTicket}</div>
     </div>

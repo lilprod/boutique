@@ -16,7 +16,7 @@ class Vente extends Model
         'remise_montant', 'points_utilises', 'remise_points', 'points_gagnes', 'total', 'marge', 'paiement_mode', 'paiement_reference', 'paiement_recu',
         'statut', 'annulation_date', 'annulation_user_id', 'annulation_motif',
         'uuid', 'hors_ligne', 'total_encaisse', 'anomalies', 'synchronisee_le',
-        'montant_paye', 'avoir_utilise', 'credit_accorde', 'reste_du', 'reservation', 'retiree_le',
+        'montant_paye', 'avoir_utilise', 'credit_accorde', 'reste_du', 'reservation', 'retiree_le', 'montant_retourne',
     ];
 
     protected function casts(): array
@@ -25,7 +25,7 @@ class Vente extends Model
             'remise_valeur' => 'float', 'annulation_date' => 'datetime',
             'hors_ligne' => 'boolean', 'anomalies' => 'array', 'synchronisee_le' => 'datetime',
             'reservation' => 'boolean', 'retiree_le' => 'datetime',
-            'montant_paye' => 'integer', 'avoir_utilise' => 'integer', 'credit_accorde' => 'integer', 'reste_du' => 'integer',
+            'montant_paye' => 'integer', 'avoir_utilise' => 'integer', 'credit_accorde' => 'integer', 'reste_du' => 'integer', 'montant_retourne' => 'integer',
         ];
     }
 
@@ -37,6 +37,11 @@ class Vente extends Model
     public function boutique(): BelongsTo
     {
         return $this->belongsTo(Boutique::class);
+    }
+
+    public function retours(): HasMany
+    {
+        return $this->hasMany(Retour::class);
     }
 
     public function lignes(): HasMany

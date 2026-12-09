@@ -53,6 +53,7 @@ export const toClient = (c: any): Client => ({
 });
 
 const toLigne = (l: any): LigneVente => ({
+  id: l.id == null ? undefined : s(l.id), quantiteRetournee: n(l.quantite_retournee), net: l.net == null ? undefined : n(l.net),
   varianteId: s(l.variante_id), produitId: s(l.produit_id), libelle: l.libelle, coloris: l.coloris, unite: l.unite,
   quantite: n(l.quantite), yards: n(l.yards), quantiteStock: n(l.quantite_stock), prixUnitaire: n(l.prix_unitaire), brut: n(l.brut),
   remise: { type: l.remise_type, valeur: n(l.remise_valeur) }, total: n(l.total),
@@ -72,6 +73,11 @@ export const toVente = (v: any): Vente => ({
   horsLigne: !!v.hors_ligne, uuid: v.uuid ?? undefined, totalEncaisse: v.total_encaisse ?? undefined, anomalies: v.anomalies ?? undefined,
   montantPaye: v.montant_paye == null ? n(v.total) : n(v.montant_paye), avoirUtilise: n(v.avoir_utilise), creditAccorde: n(v.credit_accorde),
   resteDu: n(v.reste_du), reservation: !!v.reservation, retireeLe: v.retiree_le ?? undefined,
+  montantRetourne: n(v.montant_retourne),
+  retours: (v.retours ?? []).map((r: any) => ({
+    id: s(r.id), date: r.created_at, montant: n(r.montant), detteReduite: n(r.dette_reduite), rembourse: n(r.montant_rembourse),
+    avoir: n(r.montant_avoir), mode: r.paiement_mode ?? undefined, motif: r.motif, userNom: r.utilisateur?.nom,
+  })),
 });
 
 export const toMouvement = (m: any): Mouvement => ({

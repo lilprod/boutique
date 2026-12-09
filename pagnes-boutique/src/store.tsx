@@ -420,7 +420,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         id: uuid, uuid, numero: 0, date: maintenant, horsLigne: true, totalEncaisse: tot.total,
         vendeurId: userRef.current.id, vendeurNom: userRef.current.nom, clientId: i.client?.id, clientNom: i.client?.nom,
         lignes, sousTotal: tot.sousTotal, remise: i.remise, remiseMontant: tot.remiseMontant, total: tot.total, marge: 0,
-        montantPaye: tot.total, avoirUtilise: 0, creditAccorde: 0, resteDu: 0, reservation: false,
+        montantPaye: tot.total, avoirUtilise: 0, creditAccorde: 0, resteDu: 0, reservation: false, montantRetourne: 0, retours: [],
         pointsUtilises: 0, remisePoints: 0, pointsGagnes: 0,
         paiement: { mode: i.mode, reference: i.reference?.trim() || undefined, recu: i.mode === 'especes' && i.recu ? i.recu : undefined },
         statut: 'validee',

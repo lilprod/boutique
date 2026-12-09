@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
-import { LuBan, LuPackageCheck, LuSearch } from 'react-icons/lu';
+import { LuBan, LuPackageCheck, LuSearch, LuUndo2 } from 'react-icons/lu';
 import type { Vente } from '../types';
 import { useApp } from '../store';
 import { ApiError, get, post } from '../api';
-import { t } from '../i18n';
-import { Badge, Empty, Field, Modal, SkeletonRows, useUI } from '../components/ui';
+import { t, uniteLabel } from '../i18n';
+import { Badge, Empty, Field, Modal, NumInput, SkeletonRows, useUI } from '../components/ui';
 import { TicketModal } from '../components/TicketModal';
 import { texteAnomalie } from '../components/HorsLigne';
-import { fcfa, fmtDateTime, numeroVente } from '../lib/format';
+import { fcfa, fmtDateTime, num, numeroVente } from '../lib/format';
 import { toVente } from '../lib/mappers';
 import { useDebounced, usePaged } from '../lib/usePaged';
 
@@ -21,6 +21,7 @@ export default function Ventes() {
   const [au, setAu] = useState('');
   const [sel, setSel] = useState<Vente | null>(null);
   const [cancel, setCancel] = useState(false);
+  const [retour, setRetour] = useState(false);
   const [motif, setMotif] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -74,6 +75,7 @@ export default function Ventes() {
                     {v.horsLigne && <span className="badge mute hl-badge" title={t('hl.badgeTitre')}>{t('hl.badge')}</span>}
                     {v.anomalies?.length ? <span className="badge warn hl-badge" title={v.anomalies.map(texteAnomalie).join('\n')}>{t('hl.aVerifier')}</span> : null}
                     {v.statut === 'validee' && v.reservation && <span className="badge info hl-badge">{v.retireeLe ? t('cpt.badgeRemise') : t('cpt.badgeResa')}</span>}
+                    {v.montantRetourne > 0 && <span className="badge mute hl-badge">{t('ret.badge')}</span>}
                     {v.statut === 'validee' && v.resteDu > 0 && <span className="badge bad hl-badge">{t('cpt.badgeReste', { m: fcfa(v.resteDu) })}</span>}
                   </td><td>{fmtDateTime(v.date)}</td>
                   <td>{v.vendeurNom ?? '—'}</td><td>{v.clientNom ?? '—'}</td>
@@ -109,9 +111,11 @@ export default function Ventes() {
               <LuPackageCheck /> {t('cpt.remettre')}
             </button>
           )}
-          {admin && sel.statut === 'validee' && <button className="btn btn-danger" onClick={() => setCancel(true)}><LuBan /> {t('ventes.annuler')}</button>}
+          {admin && sel.statut === 'validee' && sel.lignes.some(l => (l.quantiteRetournee ?? 0) < l.quantite) && <button className="btn" onClick={() => setRetour(true)}><LuUndo2 /> {t('ret.bouton')}</button>}
+          {admin && sel.statut === 'validee' && sel.montantRetourne === 0 && <button className="btn btn-danger" onClick={() => setCancel(true)}><LuBan /> {t('ventes.annuler')}</button>}
         </TicketModal>
       )}
+      {sel && retour && <RetourModal vente={sel} onClose={() => setRetour(false)} onDone={v => { setSel(v); setRetour(false); void list.reload(); }} />}
       {sel && cancel && (
         <Modal title={t('ventes.annulerTitre', { n: numeroVente(sel.numero) })} size="sm" onClose={() => setCancel(false)}
           footer={<><button className="btn" onClick={() => setCancel(false)}>{t('common.annuler')}</button><button className="btn btn-danger" onClick={doCancel} disabled={busy}>{t('ventes.confirmerAnnulation')}</button></>}>
@@ -120,5 +124,89 @@ export default function Ventes() {
         </Modal>
       )}
     </>
+  );
+}
+
+/**
+ * Retour partiel (administrateur) : quantités rendues par article. Le montant est le net encaissé au
+ * prorata ; il réduit d'abord ce qui reste dû, le reste est remboursé ou crédité en avoir au client.
+ */
+function RetourModal({ vente, onClose, onDone }: { vente: Vente; onClose: () => void; onDone: (v: Vente) => void }) {
+  const { toast } = useUI();
+  const [qte, setQte] = useState<Record<string, number>>({});
+  const [dedommagement, setDedommagement] = useState<'remboursement' | 'avoir'>('remboursement');
+  const [mode, setMode] = useState(vente.paiement.mode);
+  const [motif, setMotif] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Estimation : la dernière quantité d'une ligne solde exactement son net (calcul fait par le serveur).
+  const montant = vente.lignes.reduce((s, l) => s + Math.round(((l.net ?? l.total) * (qte[l.id!] ?? 0)) / l.quantite), 0);
+  const dette = Math.min(montant, vente.resteDu);
+  const reste = montant - dette;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await post<{ vente: any }>(`/ventes/${vente.id}/retours`, {
+        lignes: vente.lignes.filter(l => (qte[l.id!] ?? 0) > 0).map(l => ({ ligne_id: Number(l.id), quantite: qte[l.id!] })),
+        dedommagement, mode: dedommagement === 'remboursement' ? mode : null, motif: motif.trim(),
+      });
+      toast(t('ret.ok', { m: fcfa(montant) }));
+      onDone(toVente(r.vente));
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : t('err.inattendue'), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={t('ret.titre', { n: numeroVente(vente.numero) })} size="md" onClose={onClose}
+      footer={<><button className="btn" type="button" onClick={onClose}>{t('common.annuler')}</button><button className="btn btn-primary" form="retour-form" type="submit" disabled={busy || montant <= 0 || !motif.trim()}>{t('ret.valider')}</button></>}>
+      <form id="retour-form" className="form-col" onSubmit={submit}>
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead><tr><th>{t('rap.produit')}</th><th className="r">{t('ret.vendu')}</th><th className="r">{t('ret.rendre')}</th></tr></thead>
+            <tbody>
+              {vente.lignes.map(l => {
+                const max = l.quantite - (l.quantiteRetournee ?? 0);
+                return (
+                  <tr key={l.id}>
+                    <td><strong>{l.libelle}</strong><div className="muted-s">{l.coloris}</div></td>
+                    <td className="r">{num(l.quantite)} {uniteLabel(l.unite, l.quantite)}{(l.quantiteRetournee ?? 0) > 0 && <div className="muted-s">{t('ret.dejaRendu', { n: num(l.quantiteRetournee!) })}</div>}</td>
+                    <td className="r">{max > 0 ? <NumInput label={t('ret.rendre')} value={qte[l.id!] ?? 0} onChange={n => setQte({ ...qte, [l.id!]: Math.min(max, Math.max(0, n)) })} className="sm" /> : '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <dl className="totals">
+          <div className="grand"><dt>{t('ret.montant')}</dt><dd>{fcfa(montant)}</dd></div>
+          {dette > 0 && <div><dt>{t('ret.surDette')}</dt><dd>−{fcfa(dette)}</dd></div>}
+        </dl>
+        {reste > 0 && (
+          <>
+            <Field label={t('ret.dedommagement', { m: fcfa(reste) })}>
+              <select className="select" value={dedommagement} onChange={e => setDedommagement(e.target.value as 'remboursement' | 'avoir')}>
+                <option value="remboursement">{t('ret.remboursement')}</option>
+                {vente.clientId && <option value="avoir">{t('ret.avoir', { nom: vente.clientNom ?? '' })}</option>}
+              </select>
+            </Field>
+            {dedommagement === 'remboursement' && (
+              <Field label={t('caisse.paiement')}>
+                <select className="select" value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
+                  {(['especes', 'flooz', 'tmoney', 'carte'] as const).map(m => <option key={m} value={m}>{t('pay.' + m)}</option>)}
+                </select>
+              </Field>
+            )}
+          </>
+        )}
+        <Field label={t('ret.motif')}><input className="input" value={motif} onChange={e => setMotif(e.target.value)} maxLength={190} required /></Field>
+        <p className="hint">{t('ret.aide')}</p>
+      </form>
+    </Modal>
   );
 }

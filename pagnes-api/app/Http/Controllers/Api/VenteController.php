@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Exceptions\RegleMetierException;
 use App\Http\Controllers\Controller;
 use App\Models\Vente;
+use App\Services\RetourService;
 use App\Services\VenteService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -71,7 +72,7 @@ class VenteController extends Controller
         abort_unless($vente->belongsToCurrentContext($request->user()), 404);
         abort_unless($request->user()->estAdmin() || $vente->vendeur_id === $request->user()->id, 403, __('Cette vente ne vous appartient pas.'));
 
-        return $this->masquerCouts($vente->load('lignes', 'client', 'vendeur:id,nom'), $request);
+        return $this->masquerCouts($vente->load('lignes', 'client', 'vendeur:id,nom', 'retours.lignes', 'retours.utilisateur:id,nom'), $request);
     }
 
     /** La marge et le coût d'achat ne sont visibles que de l'administrateur. */
@@ -80,6 +81,9 @@ class VenteController extends Controller
         if (! $request->user()->estAdmin()) {
             $vente->makeHidden('marge');
             $vente->lignes->each->makeHidden('cout');
+            if ($vente->relationLoaded('retours')) {
+                $vente->retours->each(fn ($r) => $r->makeHidden('cout')->lignes->each->makeHidden('cout'));
+            }
         }
 
         return $vente;
@@ -149,6 +153,33 @@ class VenteController extends Controller
 
             return response()->json($this->masquerCouts($deja->load('lignes', 'client', 'vendeur:id,nom'), $request), 200);
         }
+    }
+
+    /**
+     * Retour partiel (administrateur) : articles rendus, montant imputé d'abord sur le reste dû, le reste
+     * remboursé (`dedommagement` = remboursement, au moyen `mode`) ou crédité en avoir au client.
+     */
+    public function retour(Request $request, Vente $vente, RetourService $retours)
+    {
+        abort_unless($vente->belongsToCurrentContext($request->user()), 404);
+        $data = $request->validate([
+            'lignes' => 'required|array|min:1',
+            'lignes.*.ligne_id' => 'required|integer',
+            'lignes.*.quantite' => 'required|numeric|min:0',
+            'dedommagement' => 'required|in:remboursement,avoir',
+            'mode' => 'nullable|in:especes,flooz,tmoney,carte',
+            'motif' => 'required|string|max:190',
+        ]);
+        try {
+            $retour = $retours->retourner($vente, $request->user(), $data['lignes'], $data['dedommagement'], $data['mode'] ?? null, $data['motif']);
+        } catch (RegleMetierException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'retour' => $retour,
+            'vente' => $this->masquerCouts(Vente::findOrFail($vente->id)->load('lignes', 'client', 'vendeur:id,nom', 'retours.lignes', 'retours.utilisateur:id,nom'), $request),
+        ], 201);
     }
 
     /** Réservation entièrement payée : les pagnes mis de côté sont remis au client. */
